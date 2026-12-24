@@ -315,6 +315,14 @@ body.showcase .brand{pointer-events:auto;margin:0;padding:6px 10px 6px 6px;borde
 body.showcase .work,body.showcase .work.nopanel{display:block;position:fixed;inset:0}
 body.showcase .view{position:absolute;inset:0;border:0;border-radius:0}
 body.showcase .show-x{display:inline-flex;position:fixed;z-index:30;top:max(12px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));width:40px;height:40px;border-radius:999px}
+.show-mode{display:none}
+body.showcase .show-mode{display:flex;gap:4px;position:fixed;z-index:30;top:max(12px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));padding:4px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+body.showcase .show-mode button{border:0;background:transparent;color:var(--fg);border-radius:999px;padding:6px 14px;font-weight:600;font-size:13px}
+body.showcase .show-mode button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+body.showcase .show-x{top:calc(max(12px,env(safe-area-inset-top,0px)) + 50px)}
+/* mode Screenshot: hanya model, tombol X dibuat samar */
+body.showcase.shot .top,body.showcase.shot .show-mode,body.showcase.shot .view>:not(canvas),body.showcase.shot #xh,body.showcase.shot .fpbar{display:none!important}
+body.showcase.shot .show-x{opacity:.14;background:transparent;border-color:transparent}
 
 /* inspector */
 .dupdir{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -391,7 +399,7 @@ input[type=number]{
 .opt span{color:var(--muted);font-size:12px}
 .opt.fmt{border-left:6px solid var(--c);flex:none}
 .opt.fmt strong{color:var(--c);font:700 17px/1.2 var(--font-head)}
-#dlgNote{min-height:44px;text-align:center;font-weight:600}
+#dlgNote,#svNote,#impNote{min-height:44px;text-align:center;font-weight:600}
 .opt.main{background:var(--accent-soft);border-color:var(--accent)}
 .dlg-note{margin:0;color:var(--muted);font-size:12px}
 
@@ -544,13 +552,14 @@ body.showcase .plbtn{display:none!important}
     <button class="btn icon" id="undo" title="Urungkan (Ctrl+Z)" aria-label="Urungkan"></button>
     <button class="btn icon" id="redo" title="Ulangi (Ctrl+Y)" aria-label="Ulangi"></button>
     <button class="btn keep" id="open" title="Buka proyek (.json)"><span class="lbl">Buka</span></button>
-    <button class="btn keep" id="imp" title="Impor JSON / GLB / glTF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg><span class="lbl">Impor</span></button><input type="file" id="impFile" multiple hidden>
+    <button class="btn keep" id="imp" title="Impor model"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg><span class="lbl">Impor</span></button><input type="file" id="impFile" multiple hidden>
     <button class="btn keep warn" id="new" title="Kosongkan model"><span class="lbl">Baru</span></button>
     <button class="btn keep" id="showBtn" title="Showcase: sembunyikan semua UI"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="lbl">Showcase</span></button>
     <button class="btn primary keep" id="exportBtn" title="Download model"></button>
     <input type="file" id="openFile" accept=".json,application/json" hidden>
   </header>
 
+  <div class="show-mode" role="group" aria-label="Mode Showcase"><button type="button" id="scNone" aria-pressed="true">None</button><button type="button" id="scShot" aria-pressed="false">Screenshot</button></div>
   <button class="btn icon show-x" id="showX" title="Keluar Showcase (Esc)" aria-label="Keluar Showcase"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 
   <main class="work">
@@ -972,7 +981,7 @@ if(!window.THREE){
 }
 
 /* ---------- state ---------- */
-var parts=[], nextId=1, selId=null, tool='place', step=0.1, ultra=false, preStep=0.1, extra=[], multiOn=false, areaOn=false, areaEl=null;
+var parts=[], nextId=1, selId=null, tool='place', step=0.1, ultra=false, preStep=0.1, extra=[], multiOn=false, areaOn=false, areaEl=null, eraseArea=false, showZones=false;
 var brush={shape:'box',sx:1,sy:1,sz:1,rx:0,ry:0,rz:0,color:'#3b82c4'};
 var D2R=Math.PI/180,_eu=new THREE.Euler();
 function quatOf(p){return new THREE.Quaternion().setFromEuler(_eu.set((p.rx||0)*D2R,(p.ry||0)*D2R,(p.rz||0)*D2R,'YXZ'))}
@@ -1543,16 +1552,16 @@ function buildGizmo(){
     if(gMode==='move'||gMode==='pivot'){
       gAdd(g,new THREE.CylinderGeometry(.04,.04,.8,8),mt,0,.4);
       gAdd(g,new THREE.ConeGeometry(.13,.3,14),mt,0,.95);
-      gAdd(g,new THREE.CylinderGeometry(.15,.15,1.15,6),pickMat,a,.62);
+      gAdd(g,new THREE.CylinderGeometry(.24,.24,1.15,6),pickMat,a,.62);
     }else if(gMode==='scale'){
       gAdd(g,new THREE.CylinderGeometry(.03,.03,.85,8),mt,0,.425);
       gAdd(g,new THREE.BoxGeometry(.22,.22,.22),mt,0,1);
-      gAdd(g,new THREE.CylinderGeometry(.15,.15,1.2,6),pickMat,a,.62);
+      gAdd(g,new THREE.CylinderGeometry(.24,.24,1.2,6),pickMat,a,.62);
     }else{
       var rg=function(r,t,n){var t1=new THREE.TorusGeometry(r,t,8,n);if(a==='x')t1.rotateY(Math.PI/2);else if(a==='y')t1.rotateX(Math.PI/2);return t1};
       gizmo.remove(g);
       var rm=gAdd(gizmo,rg(1,.03,64),mt,0); 
-      gAdd(gizmo,rg(1,.1,32),pickMat,a);
+      gAdd(gizmo,rg(1,.17,32),pickMat,a);
     }
   });
   if(gMode==='pivot')gAdd(gizmo,new THREE.SphereGeometry(.16,16,12),gMat('#f5a623'),0);
@@ -1571,7 +1580,8 @@ function updateGizmo(){
   else if(!t.virtual&&t.pv){gizmo.position.copy(pvWorld(t))}
   else{var q=quatOf(t),L=cam.target.clone().sub(gizmo.position).applyQuaternion(q.clone().invert()),hx=t.sx/2,hy=t.sy/2,hz=t.sz/2;
     L.set(clamp(L.x,-hx,hx),clamp(L.y,-hy,hy),clamp(L.z,-hz,hz));gizmo.position.add(L.applyQuaternion(q))}
-  gizmo.scale.setScalar(camera.position.distanceTo(gizmo.position)*0.14);
+  /* ukuran di layar ikut sudut kamera: Modern (fov lebar) tidak mengecil, sama besar dengan Legacy */
+  gizmo.scale.setScalar(camera.position.distanceTo(gizmo.position)*0.14*Math.tan(camera.fov*Math.PI/360)/Math.tan(20*Math.PI/180));
   if(gMode==='scale')gizmo.quaternion.copy(quatOf(t));else gizmo.quaternion.identity();
   gizmo.updateMatrixWorld(true);
 }
@@ -1764,7 +1774,7 @@ function ghMat(src,g){var k=src.uuid+'|'+g,m=ghCache[k];if(!m){m=ghCache[k]=src.
 var _pivMat=null;function pivMat(){return _pivMat||(_pivMat=new THREE.MeshBasicMaterial({color:0xffd400,depthTest:false,transparent:true,opacity:.95}))}
 function applyNegVis(){
   var sel=selIds();
-  partGroup.children.forEach(function(c){var p=byId(c.userData.id);if(p&&isZone(p))c.visible=brush.shape===p.shape||sel.indexOf(p.id)>=0});
+  partGroup.children.forEach(function(c){var p=byId(c.userData.id);if(p&&isZone(p))c.visible=(showZones&&!showcase)||brush.shape===p.shape||sel.indexOf(p.id)>=0});
   dirty=true;
 }
 /* 2 panah kecil di kiri (-X) dan kanan (+X) pilihan: penunjuk arah duplikat */
@@ -2115,7 +2125,7 @@ canvas.addEventListener('pointerdown',function(e){
   ptrs[e.pointerId]={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,cap:cap,t:e.pointerType,d:performance.now()}; syncPtrs();
   if(nptr===1){
     try{
-      if(!showcase&&areaOn&&isEdit(tool)&&e.button===0&&!e.shiftKey){gest={mode:'area',moved:false};return}
+      if(!showcase&&((areaOn&&isEdit(tool))||(tool==='erase'&&eraseArea))&&e.button===0&&!e.shiftKey){gest={mode:'area',moved:false};return}
       var gax=e.button===0?pickGizmo(e.clientX,e.clientY):null;
       if(gax){startDrag(gax,e);gest=drag?{mode:'gizmo',moved:true}:{mode:'none',moved:true}}
       else gest={mode:'tap',moved:false,pan:(e.button===2||e.shiftKey),button:e.button};
@@ -2156,7 +2166,7 @@ function endPtr(e,cancel){
   if(nptr<=0){nptr=0;gest=null}else{gest={mode:'none',moved:true}}
   try{
     if(g&&g.mode==='gizmo')endDrag();
-    if(g&&g.mode==='area'){try{if(g.moved&&!cancel)areaSelect(p);else if(!cancel)handleTap(e)}finally{hideArea()}}
+    if(g&&g.mode==='area'){try{if(g.moved&&!cancel){if(tool==='erase')areaErase(p);else areaSelect(p)}else if(!cancel)handleTap(e)}finally{hideArea()}}
     if(wasTap){ handleTap(e); if(e.pointerType==='mouse')refreshGhost(e); else{ghost.visible=false;dirty=true} }
   }catch(err){
     console.error(err);
@@ -2253,7 +2263,7 @@ canvas.addEventListener('wheel',function(e){e.preventDefault();cam.r=clamp(cam.r
   base.addEventListener('lostpointercapture',release);
   base.addEventListener('contextmenu',function(e){e.preventDefault()});
   /* V.1.34: tombol + dan − sekarang mengatur kecepatan jalan joystick (Modern dan Legacy). Tap = 1 langkah, tahan = berulang. */
-  var SPD=[0.25,0.5,0.75,1,1.5,2,3,4,6,8];
+  var SPD=[0.25,0.5,0.75,1,1.5,2,3,4,6,8,10,20];
   FP.spd=1;try{var _sp=parseFloat(localStorage.getItem('bud3d.joySpeed'));if(_sp>=SPD[0]&&_sp<=SPD[SPD.length-1])FP.spd=_sp}catch(e){}
   function spdIdx(){var b=0;SPD.forEach(function(v,i){if(Math.abs(v-FP.spd)<Math.abs(SPD[b]-FP.spd))b=i});return b}
   function spdStep(d){
@@ -2598,6 +2608,43 @@ function areaSelect(a){
   });
   setSel(ids);toast(ids.length+' part dipilih.');
 }
+/* Hapus Wilayah: kotak yang sama dengan Area-Pilih; blok invisible hanya ikut kalau sedang ditampilkan */
+function areaErase(a){
+  var r=canvas.getBoundingClientRect(),v=new THREE.Vector3(),ids={};camera.updateMatrixWorld();
+  parts.forEach(function(p){
+    if(isZone(p)&&!showZones)return;
+    v.set(p.x,p.y,p.z).project(camera);if(v.z>1||v.z<-1)return;
+    var x=r.left+(v.x+1)/2*r.width,y=r.top+(1-v.y)/2*r.height;
+    if(x>=Math.min(a.x,a.sx)&&x<=Math.max(a.x,a.sx)&&y>=Math.min(a.y,a.sy)&&y<=Math.max(a.y,a.sy))groupIds(p).forEach(function(i){ids[i]=1});
+  });
+  var n=parts.length,keep=parts.filter(function(q){return !ids[q.id]});
+  if(keep.length===n){toast('Tidak ada part di area itu.');return}
+  parts=keep;if(ids[selId])selId=null;commit();toast((n-keep.length)+' part dihapus. Tekan Undo kalau mau balikin.');
+}
+(function(){
+  var box=document.createElement('div');box.className='scrim';box.id='erScrim';box.hidden=true;
+  function card(k,c,t,d){return '<button class="opt fmt" data-er="'+k+'" style="--c:'+c+'"><strong>'+t+'</strong><span>'+d+'</span></button>'}
+  box.innerHTML='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="erTitle"><div class="dlg-head"><h2 id="erTitle">Hapus</h2><button class="btn icon" id="erX" aria-label="Tutup"></button></div>'
+    +card('one','#d93a3a','Hapus Individual','Ketuk part satu per satu.')
+    +card('area','#d98a00','Hapus Wilayah','Seret 1 jari untuk membuat area. 2 jari tetap untuk kamera.')
+    +card('show','#4f6df5','Tampilkan Blok Invisible','')+'</div>';
+  document.body.appendChild(box);
+  $('#erX').innerHTML=$('#dlgClose').innerHTML||'✕';
+  var show=$('[data-er="show"]',box);
+  function ui(){
+    show.setAttribute('aria-pressed',showZones?'true':'false');
+    $('span',show).textContent=(showZones?'Nyala':'Mati')+' · Negative Block dan Color Block. Ketuk untuk '+(showZones?'menyembunyikan.':'menampilkan.');
+  }
+  $('.tool[data-tool="erase"]').addEventListener('click',function(){ui();box.hidden=false});
+  $('#erX').onclick=function(){box.hidden=true};
+  box.addEventListener('click',function(e){if(e.target===box)box.hidden=true});
+  $$('[data-er]',box).forEach(function(b){b.addEventListener('click',function(){
+    var k=b.dataset.er;
+    if(k==='show'){showZones=!showZones;applyNegVis();ui();toast('Blok invisible: '+(showZones?'ditampilkan':'disembunyikan'));return}
+    eraseArea=k==='area';box.hidden=true;refreshPanel();
+    toast(eraseArea?'Hapus Wilayah: seret 1 jari untuk membuat area.':'Hapus Individual: ketuk part yang mau dihapus.');
+  })});
+})();
 function selectTap(p,e){
   var ids=groupIds(p);
   if(multiOn||e.ctrlKey||e.metaKey){
@@ -2785,7 +2832,7 @@ function pbSplit(){
   var rim=pbRim(a,b),ra=null,rb=null;
   if(rim&&(a.f.length<4||b.f.length<4))rim=null;
   if(rim){var kid=newG();ra=[{k:kid,s:1,v:rim.va,e:rim.e}];rb=[{k:kid,s:-1,v:rim.vb,e:rim.e}]}
-  delete t.bend;delete c.bend;
+  delete t.bend;
   [a,b].forEach(function(q){if(!rim)q.f=q.f.concat(q.cap);delete q.cap});
   var wp=new THREE.Vector3(PB.p[0],PB.p[1],PB.p[2]).applyMatrix4(mat4Of(t));
   var c=JSON.parse(JSON.stringify(t));c.id=nextId++;delete c.name;delete c.an;
@@ -2808,7 +2855,7 @@ function bendGeo(src,p){
   var A='xyz'.indexOf(b.ax),B=[0,2,0][A],S=[p.sx,p.sy,p.sz],L=S[A],th=b.a*Math.PI/180,
     g=src.index?src.toNonIndexed():src,names=Object.keys(g.attributes),at=g.attributes,out={},N=24,count=0;
   names.forEach(function(n){out[n]=[]});
-  var lo=1e9,hi=-1e9,i;for(i=0;i<at.position.count;i++){var c=at.position.getComponent(i,A);lo=Math.min(lo,c);hi=Math.max(hi,c)}
+  var lo=1e9,hi=-1e9,i;for(i=0;i<at.position.count;i++){var c=at.position.array[i*at.position.itemSize+A];lo=Math.min(lo,c);hi=Math.max(hi,c)}
   var step=(hi-lo)/N||1;
   function clip(poly,u,sg){var r=[];poly.forEach(function(v,i){var w=poly[(i+1)%poly.length],dv=sg*(v.position[A]-u),dw=sg*(w.position[A]-u);
     if(dv>=0)r.push(v);if(dv*dw<0){var t=dv/(dv-dw),m={};names.forEach(function(n){m[n]=v[n].map(function(x,k){return x+(w[n][k]-x)*t})});r.push(m)}});return r}
@@ -2841,7 +2888,7 @@ function bendGeo(src,p){
   if(bendC.size>200){bendC.forEach(function(x){x.dispose()});bendC.clear()}
   bendC.set(key,res);return res;
 }
-function geoP(p){var g=geoBase(p);return bendOn(p)?bendGeo(g,p):g}
+function geoP(p){var g=geoBase(p);if(!bendOn(p))return g;try{return bendGeo(g,p)}catch(err){console.error(err);return g}}
 function bendPanel(t){
   $('#bendSec').hidden=!bendOk(t);if(!bendOk(t))return;
   var b=t.bend||bendNew(t);
@@ -3090,7 +3137,7 @@ function refreshPanel(){
   if(t&&t.shape==='pivot'&&mode==='part'){var sm=lab.querySelector('small');if(sm)sm.textContent='Poin: pilih beberapa part termasuk Poin ini, lalu Gabung jadi 1. Gizmo grup akan pindah ke Poin.'}
   var ih=$('#idleHint');
   ih.hidden=mode!=='idle';
-  ih.textContent=tool==='erase'?'Klik part di model untuk menghapusnya.':(isEdit(tool)&&tool!=='select'?'Klik part di model, lalu tarik gizmo untuk '+({move:'memindahkannya',rotate:'memutarnya',scale:'mengubah ukurannya',pivot:'memindahkan titik Poin-nya'}[tool])+'.':'Klik part di model untuk mengedit ukuran, warna, dan posisinya.');
+  ih.textContent=tool==='erase'?(eraseArea?'Seret 1 jari untuk menghapus semua part di area.':'Klik part di model untuk menghapusnya.'):(isEdit(tool)&&tool!=='select'?'Klik part di model, lalu tarik gizmo untuk '+({move:'memindahkannya',rotate:'memutarnya',scale:'mengubah ukurannya',pivot:'memindahkan titik Poin-nya'}[tool])+'.':'Klik part di model untuk mengedit ukuran, warna, dan posisinya.');
   $$('.shape').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.shape===src.shape?'true':'false')});
   $('#txtSec').style.display=src.shape==='text'&&mode!=='group'?'':'none';
   $('#wnSec').style.display=src.shape==='window'&&mode!=='group'?'':'none';
@@ -3291,7 +3338,7 @@ function enterShowcase(){
 function exitShowcase(){
   if(!showcase)return;
   showcase=false;
-  document.body.classList.remove('showcase');
+  document.body.classList.remove('showcase');showMode(false);
   playerM.visible=playerOn;
   if(grid)grid.visible=true;
   setTool(showPrev?showPrev.tool:'place');showPrev=null;
@@ -3299,6 +3346,13 @@ function exitShowcase(){
 }
 $('#showBtn').addEventListener('click',enterShowcase);
 $('#showX').addEventListener('click',exitShowcase);
+function showMode(shot){
+  document.body.classList.toggle('shot',shot);
+  $('#scNone').setAttribute('aria-pressed',shot?'false':'true');$('#scShot').setAttribute('aria-pressed',shot?'true':'false');
+  dirty=true;
+}
+$('#scNone').addEventListener('click',function(){showMode(false)});
+$('#scShot').addEventListener('click',function(){showMode(true)});
 var newArmed=null;
 $('#new').addEventListener('click',function(){
   var b=this,lbl=$('.lbl',b);
@@ -3938,7 +3992,7 @@ function renderPng(){
     frame(); renderer.setClearAlpha(0); renderer.render(scene,camera);
     canvas.toBlob(function(b){renderer.setClearAlpha(1);dirty=true;res(b)},'image/png');
     FP.on=fp.on;camera.fov=fp.fov;camera.near=fp.near;camera.updateProjectionMatrix();playerM.visible=fp.pl;
-      gizmo.visible=gzv;pvh.forEach(function(c){c.visible=true});hid.forEach(function(c){c.visible=true});grid.visible=gv;ghost.visible=ghv;if(selBox)selBox.visible=sv;if(skyEd)skyEd.visible=skv;
+      gizmo.visible=gzv;pvh.forEach(function(c){c.visible=true});hid.forEach(function(c){c.visible=true});applyNegVis();grid.visible=gv;ghost.visible=ghv;if(selBox)selBox.visible=sv;if(skyEd)skyEd.visible=skv;
       cam.theta=keep.t;cam.phi=keep.p;cam.r=keep.r;cam.target.copy(keep.tg);updateCam();dirty=true;
   });
 }
@@ -3963,7 +4017,7 @@ async function buildZip(){
     })}finally{EXPSEL=keep;NOSKIN=false}
   }
   files.push({name:'BACA-SAYA.txt',data:enc.encode('Bud3D\n\n1 unit = 1 stud. Sumbu Y ke atas.\n\n'+base+'.obj + '+base+'.mtl : model dengan warna\n'+base+'.glb : untuk Blender, Roblox 3D Importer, dan viewer web\n'+base+'.stl : untuk cetak 3D\n'+base+'.rbxmx : model Roblox Studio\nproyek.json : buka lagi lewat tombol Buka di Bud3D\npreview.png : gambar pratinjau\n'+(groups.length?'\nDaftar grup:\n'+groups.map(function(g){return '- '+g.name+' ('+g.ids.length+' part)'+(sole?'':' : folder grup/'+g.file)}).join('\n')+'\n':''))});
-  if(png)files.push({name:'preview.png',data:new Uint8Array(await png.arrayBuffer())});
+  if(png)files.push({name:'preview.png',data:new Uint8Array(await (await embedPng(png)).arrayBuffer())});
   return makeZip(files);
 }
 
@@ -3997,11 +4051,11 @@ function openDlg(){
   $('#dlgScrim').hidden=false;
   getDl().then(function(dl){
     if(!dl){
-      $$('.opt').forEach(function(o){o.disabled=true});
+      $$('#dlgScrim .opt').forEach(function(o){o.disabled=true});
       $('#dlgNote').textContent='Download hanya tersedia saat halaman ini dibuka lewat Claude.';
-    }else{ $$('.opt').forEach(function(o){o.disabled=false}) }
+    }else{ $$('#dlgScrim .opt').forEach(function(o){o.disabled=false}) }
   });
-  $('.opt').focus();
+  $('#dlgScrim .opt').focus();
 }
 function closeDlg(){$('#dlgScrim').hidden=true;var tb=$('#txtBox');if(tb){tb.hidden=true;tb.style.display='none';$('#txtOut').value=''}}
 function exportIds(){return selIds().filter(function(id){var q=byId(id);return q&&q.shape!=='pivot'&&!isZone(q)})}
@@ -4021,7 +4075,7 @@ async function doExport(kind){
     else if(kind==='glb'){data=new Blob([buildGLB()],{type:'model/gltf-binary'});name='model-bud3d.glb'}
     else if(kind==='gltf'){data=buildGLB(true);name='model-bud3d.gltf'}
     else if(kind==='json'){data=projectJSON();name='proyek-bud3d.json'}
-    else{data=await renderPng();name='preview-bud3d.png'; if(!data)throw {code:'bad_request'}}
+    else{data=await renderPng();name='preview-bud3d.png'; if(!data)throw {code:'bad_request'};data=await embedPng(data)}
     var nama='';try{nama=(localStorage.getItem('bud3d.nama')||'').replace(/[\\\/:*?"<>|]/g,'').trim()}catch(e){}
     var sg=kind!=='json'?soleGroup():null;if(sg)nama=sg.file;
     if(nama)name=name.replace(/^(model|proyek|preview)-bud3d/,function(){return nama});
@@ -4044,7 +4098,7 @@ async function doExport(kind){
     note.textContent=c==='declined'?'Dibatalkan.':c==='rate_limited'?'Tunggu sebentar, lalu coba lagi.':c==='host_unavailable'?'Aplikasi ini tidak bisa menyimpan file. Buka lewat browser atau komputer.':c==='too_large'?'File terlalu besar untuk tujuan yang dipilih.':'Gagal menyimpan file'+(c?' ('+c+').':'.');
   }
 }
-$$('.opt').forEach(function(b){b.addEventListener('click',function(){var f=function(){EXPSEL=null;dirty=true};doExport(b.dataset.exp).then(f,f)})});
+$$('#dlgScrim .opt').forEach(function(b){b.addEventListener('click',function(){var f=function(){EXPSEL=null;dirty=true};doExport(b.dataset.exp).then(f,f)})});
 
 /* ---------- impor GLB / glTF ---------- */
 var MESH={};
@@ -4119,11 +4173,125 @@ async function importModel(files){
   parts=parts.concat(added);commit();frame(true);
   toast('Diimpor: '+added.length+' part'+(k<1?' (diperkecil agar muat)':''));
 }
-$('#imp').addEventListener('click',function(){$('#impFile').click()});
-$('#impFile').addEventListener('change',function(){
-  var f=Array.from(this.files);this.value='';
-  if(f.length)importModel(f).catch(function(e){toast('Gagal impor: '+e.message)});
-});
+/* ---------- Impor: semua format yang ada di Download ---------- */
+function embedPng(blob){
+  return blob.arrayBuffer().then(function(buf){
+    var u=new Uint8Array(buf),keep=parts,json;
+    try{if(EXPSEL)parts=parts.filter(function(p){return EXPSEL.indexOf(p.id)>=0});json=projectJSON()}finally{parts=keep}
+    var body=new TextEncoder().encode('buDd'+json),len=new Uint8Array(4),crc=new Uint8Array(4);
+    new DataView(len.buffer).setUint32(0,body.length-4);new DataView(crc.buffer).setUint32(0,crc32(body));
+    return new Blob([u.subarray(0,u.length-12),len,body,crc,u.subarray(u.length-12)],{type:'image/png'});
+  });
+}
+async function pngProject(f){
+  var buf=await f.arrayBuffer(),u=new Uint8Array(buf),dv=new DataView(buf),o=8;
+  while(o+12<=u.length){
+    var n=dv.getUint32(o),type=String.fromCharCode(u[o+4],u[o+5],u[o+6],u[o+7]);
+    if(type==='buDd')return new File([u.slice(o+8,o+8+n)],'proyek.json');
+    o+=12+n;
+  }
+  throw new Error('PNG ini tidak berisi data model. Pakai PNG Preview yang di-download dari versi ini (file asli, bukan screenshot atau kiriman ulang).');
+}
+async function unzipModel(f){
+  var u=new Uint8Array(await f.arrayBuffer()),dv=new DataView(u.buffer),e=u.length-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('ZIP rusak');
+  var n=dv.getUint16(e+10,true),o=dv.getUint32(e+16,true),list=[];
+  for(var i=0;i<n;i++){
+    var nl=dv.getUint16(o+28,true),lo=dv.getUint32(o+42,true);
+    list.push({name:new TextDecoder().decode(u.subarray(o+46,o+46+nl)),m:dv.getUint16(o+10,true),size:dv.getUint32(o+20,true),lo:lo});
+    o+=46+nl+dv.getUint16(o+30,true)+dv.getUint16(o+32,true);
+  }
+  async function get(x){
+    var s=x.lo+30+dv.getUint16(x.lo+26,true)+dv.getUint16(x.lo+28,true),d=u.slice(s,s+x.size);
+    if(x.m===8){if(!window.DecompressionStream)throw new Error('Browser ini belum bisa membuka ZIP terkompresi');d=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
+    else if(x.m!==0)throw new Error('Jenis kompresi ZIP belum didukung');
+    return new File([d],x.name.split('/').pop());
+  }
+  var top=list.filter(function(x){return !/^(grup|__MACOSX)\//.test(x.name)});
+  var pick=[/proyek[^\/]*\.json$/i,/\.json$/i,/\.glb$/i,/\.gltf$/i,/\.rbxmx$/i].map(function(re){return top.find(function(x){return re.test(x.name)})}).find(Boolean);
+  if(!pick)throw new Error('ZIP tidak berisi file model');
+  if(/\.gltf$/i.test(pick.name))return Promise.all(top.map(get));
+  return [await get(pick)];
+}
+async function importRbx(f){
+  var doc=new DOMParser().parseFromString(await f.text(),'application/xml');
+  if(doc.querySelector('parsererror')||!doc.querySelector('roblox'))throw new Error('File RBLX tidak dikenali (pakai .rbxmx)');
+  var list=[];
+  Array.from(doc.getElementsByTagName('Item')).forEach(function(it){
+    var cls=it.getAttribute('class'),pr=it.querySelector(':scope > Properties');
+    if((cls!=='Part'&&cls!=='WedgePart')||!pr)return;
+    function prop(n){return pr.querySelector(':scope > [name="'+n+'"]')}
+    function num(el,tag,d){var c=el&&el.querySelector(tag),v=c?parseFloat(c.textContent):NaN;return isFinite(v)?v:d}
+    function val(n,d){var el=prop(n),v=el?parseFloat(el.textContent):NaN;return isFinite(v)?v:d}
+    var cf=prop('CFrame')||prop('CoordinateFrame'),sv=prop('size')||prop('Size');
+    var sz=[num(sv,'X',1),num(sv,'Y',1),num(sv,'Z',1)],r=[];
+    for(var i=0;i<9;i++)r.push(num(cf,'R'+Math.floor(i/3)+(i%3),i%4?0:1));
+    var m=new THREE.Matrix4().set(r[0],r[1],r[2],0,r[3],r[4],r[5],0,r[6],r[7],r[8],0,0,0,0,1);
+    var sh=val('shape',1),mat=val('Material',272),tr=val('Transparency',0),shape='box';
+    if(cls==='WedgePart')shape='wedge';
+    else if(sh===0)shape='sphere';
+    else if(sh===2){shape='cylinder';sz=[sz[1],sz[0],sz[2]];m.multiply(new THREE.Matrix4().makeRotationZ(-Math.PI/2))}
+    else if(mat===288)shape='neon';
+    else if(mat===1568&&tr>0)shape='window';
+    var color='#a3a2a5',c8=prop('Color3uint8'),c3=prop('Color');
+    if(c8)color='#'+('000000'+((parseInt(c8.textContent,10)>>>0)&0xffffff).toString(16)).slice(-6);
+    else if(c3&&c3.querySelector('R'))color='#'+new THREE.Color(num(c3,'R',.6),num(c3,'G',.6),num(c3,'B',.6)).getHexString();
+    var e=new THREE.Euler().setFromRotationMatrix(m,'YXZ');
+    list.push({shape:shape,x:num(cf,'X',0),y:num(cf,'Y',0),z:num(cf,'Z',0),sx:sz[0],sy:sz[1],sz:sz[2],rx:e.x/D2R,ry:e.y/D2R,rz:e.z/D2R,color:color,gh:tr>0?Math.round(tr*100):0});
+  });
+  if(!list.length)throw new Error('Tidak ada Part di file RBLX ini');
+  if(list.length>2000)throw new Error('Terlalu banyak Part (maksimal 2000)');
+  var g=list.length>1?newG():undefined,arr=sanitizeParts(list);
+  arr.forEach(function(p){p.id=nextId++;p.g=g});
+  parts=parts.concat(arr);commit();frame(true);
+  return arr.length;
+}
+async function importAny(files){
+  var f=files[0],zip=files.find(function(x){return /\.zip$/i.test(x.name)});
+  if(zip)files=await unzipModel(zip);
+  else if(/\.png$/i.test(f.name))files=[await pngProject(f)];
+  var rb=files.find(function(x){return /\.rbxmx?$/i.test(x.name)});
+  var before=parts.length;
+  if(rb)await importRbx(rb);else await importModel(files);
+  return parts.length-before;
+}
+(function(){
+  var box=document.createElement('div');box.className='scrim';box.id='impScrim';box.hidden=true;
+  var F=[['zip','ZIP','.zip','#2e9e4f','Paket ZIP dari Download. Proyek di dalamnya dibuka utuh.'],
+    ['glb','GLB','.glb','#4f6df5','Model 3D satu file.'],
+    ['gltf','GLTF','.gltf,.bin','#0f9d8a','Model 3D versi teks. Pilih juga file .bin kalau ada.'],
+    ['json','JSON','.json','#d98a00','File proyek Bud3D. Bisa diedit penuh.'],
+    ['rblx','RBLX','','#d93a3a','Model Roblox (.rbxmx). Part dan WedgePart saja.'],
+    ['png','PNG Preview','.png','#9b51d0','PNG Preview hasil Download versi ini. Harus file asli.']];
+  box.innerHTML='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="impTitle"><div class="dlg-head"><h2 id="impTitle">Impor model</h2><button class="btn icon" id="impX" aria-label="Tutup"></button></div><p class="dlg-sub">Pilih format file. Isinya digabung ke proyek ini.</p>'
+    +F.map(function(x){return '<button class="opt fmt" data-imp="'+x[0]+'" style="--c:'+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[4]+'</span></button>'}).join('')
+    +'<p class="dlg-note" id="impNote" aria-live="polite"></p></div>';
+  document.body.appendChild(box);
+  $('#impX').innerHTML=$('#dlgClose').innerHTML||'✕';
+  var inp=$('#impFile'),kind='',busy=false;
+  function note(t){$('#impNote').textContent=t;if(t)$('#impNote').scrollIntoView({block:'nearest'})}
+  $('#imp').title='Impor model';
+  $('#imp').addEventListener('click',function(){note('');box.hidden=false});
+  $('#impX').onclick=function(){box.hidden=true};
+  box.addEventListener('click',function(e){if(e.target===box)box.hidden=true});
+  $$('[data-imp]',box).forEach(function(b){b.addEventListener('click',function(){
+    if(busy)return;kind=b.dataset.imp;
+    var x=F.find(function(y){return y[0]===kind});
+    /* iPhone tidak mengenal .rbxmx, jadi filter dikosongkan untuk RBLX */
+    inp.accept=x[2];inp.click();
+  })});
+  inp.addEventListener('change',function(){
+    var f=Array.from(this.files);this.value='';if(!f.length)return;
+    var label=$('[data-imp="'+kind+'"] strong',box).textContent;
+    busy=true;note('Menyiapkan file...');
+    new Promise(function(r){setTimeout(r,900)}).then(function(){
+      var re={zip:/\.zip$/i,glb:/\.glb$/i,gltf:/\.gltf$/i,json:/\.json$/i,rblx:/\.rbxmx?$/i,png:/\.png$/i}[kind];
+      if(!f.some(function(x){return re.test(x.name)}))throw new Error('File bukan format '+label);
+      return importAny(f);
+    }).then(function(n){note('Oke! Berhasil impor '+n+' part dari format '+label+' GG!')},function(e){note('Gagal impor: '+e.message)}).then(function(){busy=false});
+  });
+})();
 
 /* ---------- Screen: foto jadi model tipis ---------- */
 function isScr(p){return !!(MESH[p.shape]&&MESH[p.shape].screen)}
@@ -4185,9 +4353,15 @@ function screenGeo(s){
   var btn=document.createElement('button');btn.className='btn keep';btn.title='Simpan / Muat';btn.setAttribute('aria-label','Simpan atau muat');
   btn.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></svg><span class="lbl">Save</span>';
   $('#imp').parentNode.insertBefore(btn,$('#imp'));
-  var box=document.createElement('div');box.style.cssText='position:fixed;z-index:45;display:none;left:16px;right:16px;max-width:340px;max-height:65%;overflow:auto;margin:0 auto;top:calc(env(safe-area-inset-top,0px) + 100px);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:14px';
-  box.innerHTML='<b>Save & Load</b><div style="display:flex;gap:6px;margin:10px 0"><input id="svName" maxlength="40" placeholder="Nama model" style="flex:1;min-width:0;font:16px var(--font-body);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--fg)"><button class="btn primary" id="svOk">Save</button></div><div id="svList"></div><button class="btn" id="svX">Tutup</button>';
+  var box=document.createElement('div');box.className='scrim';box.id='svScrim';box.hidden=true;
+  box.innerHTML='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="svTitle"><div class="dlg-head"><h2 id="svTitle">Save model</h2><button class="btn icon" id="svX" aria-label="Tutup"></button></div>'
+   +'<p class="dlg-sub" id="svSub"></p>'
+   +'<div style="display:flex;gap:8px"><input id="svName" maxlength="40" placeholder="Nama model" aria-label="Nama model" style="flex:1;min-width:0;font:16px var(--font-body);padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--fg)"><button class="btn primary" id="svOk">Save</button></div>'
+   +'<div id="svList" style="display:flex;flex-direction:column;gap:10px"></div><p class="dlg-note" id="svNote" aria-live="polite"></p></div>';
   document.body.appendChild(box);
+  $('#svX').innerHTML=$('#dlgClose').innerHTML||'✕';
+  var COLORS=['#2e9e4f','#4f6df5','#0f9d8a','#d98a00','#d93a3a','#9b51d0'];
+  function note(t){$('#svNote').textContent=t;if(t)$('#svNote').scrollIntoView({block:'nearest'})}
   try{$('#svName').value=localStorage.getItem('bud3d.nama')||''}catch(e){}
   function db(mode,fn){return new Promise(function(res,rej){
     var o=indexedDB.open('bud3d-save',1);
@@ -4195,31 +4369,36 @@ function screenGeo(s){
     o.onerror=function(){rej(o.error)};
     o.onsuccess=function(){var d=o.result,tx=d.transaction('s',mode),rq=fn(tx.objectStore('s'));tx.oncomplete=function(){d.close();res(rq.result)};tx.onerror=tx.onabort=function(){d.close();rej(tx.error)}};
   })}
-  function fail(){toast('Penyimpanan gagal. Download proyek (.json) saja.')}
+  function fail(){note('Penyimpanan gagal. Download proyek (.json) saja.')}
   function button(text,cls,fn){var b=document.createElement('button');b.className='btn '+cls;b.textContent=text;b.onclick=fn;return b}
   function list(){
     db('readonly',function(s){return s.getAll()}).then(function(all){
       var el=$('#svList');el.textContent=all.length?'':'Belum ada save.';
-      all.sort(function(a,b){return b.time-a.time}).forEach(function(v){
-        var row=document.createElement('div');row.style.cssText='display:flex;gap:6px;align-items:center;margin-bottom:8px';
-        var n=document.createElement('span');n.textContent=v.name;n.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere';
+      all.sort(function(a,b){return b.time-a.time}).forEach(function(v,i){
+        var row=document.createElement('div');row.className='opt fmt';row.style.cssText='flex-direction:row;gap:8px;align-items:center';row.style.setProperty('--c',COLORS[i%COLORS.length]);
+        var n=document.createElement('strong');n.textContent=v.name;n.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere';
         var del=button('Hapus','warn',function(){if(del.textContent!=='Yakin?'){del.textContent='Yakin?';return}db('readwrite',function(s){return s.delete(v.name)}).then(list).catch(fail)});
         row.append(n,button('Load','',function(){
-          try{var d=JSON.parse(v.data);loadMeshes(d.meshes);loadTexLib(d.tex);var arr=sanitizeParts(d.parts);parts=arr;nextId=arr.length+1;setSel([]);setTlCfg(d.anim);commit();frame(true);box.style.display='none';$('#svName').value=v.name;try{localStorage.setItem('bud3d.nama',v.name)}catch(e){}toast('Dimuat: '+v.name)}catch(e){toast('Save rusak, tidak bisa dimuat.')}
+          try{var d=JSON.parse(v.data);loadMeshes(d.meshes);loadTexLib(d.tex);var arr=sanitizeParts(d.parts);parts=arr;nextId=arr.length+1;setSel([]);setTlCfg(d.anim);commit();frame(true);box.hidden=true;$('#svName').value=v.name;try{localStorage.setItem('bud3d.nama',v.name)}catch(e){}toast('Dimuat: '+v.name)}catch(e){toast('Save rusak, tidak bisa dimuat.')}
         }),del);el.appendChild(row);
       });
     }).catch(fail);
   }
-  btn.onclick=function(){var open=box.style.display==='none';box.style.display=open?'block':'none';if(open)list()};
-  $('#svX').onclick=function(){box.style.display='none'};
+  btn.onclick=function(){box.hidden=false;pending='';note('');$('#svSub').textContent=parts.length+' part di proyek ini';list()};
+  $('#svX').onclick=function(){box.hidden=true};
+  box.addEventListener('click',function(e){if(e.target===box)box.hidden=true});
   var pending='';
   $('#svOk').onclick=function(){
-    var name=$('#svName').value.trim();if(!name){toast('Isi nama model dulu.');return}
+    var ok=$('#svOk'),name=$('#svName').value.trim();if(!name){note('Isi nama model dulu.');return}
+    ok.disabled=true;
+    function done(){ok.disabled=false}
     db('readonly',function(s){return s.get(name)}).then(function(old){
-      if(old&&pending!==name){pending=name;toast('Nama sudah ada. Tekan Save lagi untuk menimpa.');return}
-      pending='';
-      return db('readwrite',function(s){return s.put({name:name,time:Date.now(),data:projectJSON()})}).then(function(){try{localStorage.setItem('bud3d.nama',name)}catch(e){}toast('Tersimpan: '+name);list()});
-    }).catch(fail);
+      if(old&&pending!==name){pending=name;note('Nama sudah ada. Tekan Save lagi untuk menimpa.');return}
+      pending='';note('Menyiapkan file...');
+      return new Promise(function(r){setTimeout(r,900)}).then(function(){
+        return db('readwrite',function(s){return s.put({name:name,time:Date.now(),data:projectJSON()})});
+      }).then(function(){try{localStorage.setItem('bud3d.nama',name)}catch(e){}list();note('Oke! Tersimpan dalam '+name+' GG!')});
+    }).then(done,function(){done();fail()});
   };
 })();
 
